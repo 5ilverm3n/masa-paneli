@@ -15,9 +15,13 @@ Eski telefonunu Windows bilgisayarın için masa paneline çevirir. Telefona uyg
 
 ## Durum
 
-İlk sürüm. Eşleştirme, istatistikler ve panel ekranı Wine ile denendi. Ses düzeyi, ses çıkışı değiştirme, müzik tuşlarının etkisi ve kısayolların açılması gerçek Windows'ta henüz doğrulanmadı.
+İlk sürüm. Ses düzeyi, ses çıkışı değiştirme, müzik tuşları ve kısayollar gerçek bir Windows bilgisayarda denendi ve çalışıyor. Şimdilik tek bir bilgisayarda denendi, sorun yaşarsan [bildir](https://github.com/5ilverm3n/masa-paneli/issues).
 
 Ses çıkışını değiştirmek için Windows'un belgelenmemiş `IPolicyConfig` arayüzü kullanılır. Bir Windows güncellemesi bunu bozabilir.
+
+## İndirme
+
+[MasaPaneli.zip](https://github.com/5ilverm3n/masa-paneli/releases/latest/download/MasaPaneli.zip) dosyasını indir ve ayıkla. Program imzasız olduğu için Windows SmartScreen uyarı gösterebilir.
 
 ## Derleme
 
