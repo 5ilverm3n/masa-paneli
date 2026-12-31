@@ -54,31 +54,31 @@ svg { width:26px; height:26px; fill:currentColor; vertical-align:middle; }
 </head>
 <body>
 <form id="pair" hidden>
-  <h1>Bilgisayarına bağlan</h1>
-  <p class="note">Bilgisayardaki kutuya sağ tıkla, <b>Telefonu bağla</b>'yı seç ve çıkan 6 haneli kodu yaz.</p>
-  <input id="code" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="6 haneli kod">
-  <button>Bağlan</button>
+  <h1 data-en="Connect to your computer">Bilgisayarına bağlan</h1>
+  <p class="note" data-en="Right-click the box on your computer, choose Connect phone and enter the 6-digit code.">Bilgisayardaki kutuya sağ tıkla, Telefonu bağla'yı seç ve çıkan 6 haneli kodu yaz.</p>
+  <input id="code" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="6 haneli kod" data-en-label="6-digit code">
+  <button data-en="Connect">Bağlan</button>
   <p id="pairErr" role="alert"></p>
 </form>
 <main id="panel" hidden>
   <div class="col">
     <div class="head"><div id="clock"></div><div id="date"></div></div>
     <div class="card stats">
-      <div class="stat"><span>İşlemci</span><b id="cpu">–</b><div class="bar"><i id="cpuBar"></i></div></div>
+      <div class="stat"><span data-en="CPU">İşlemci</span><b id="cpu">–</b><div class="bar"><i id="cpuBar"></i></div></div>
       <div class="stat"><span id="ramText">RAM</span><b id="ram">–</b><div class="bar"><i id="ramBar"></i></div></div>
-      <div class="stat"><span>Sistem ısısı</span><b id="sys">–</b></div>
-      <div class="stat"><span>Ekran kartı ısısı</span><b id="gpu">–</b></div>
+      <div class="stat"><span data-en="System temp">Sistem ısısı</span><b id="sys">–</b></div>
+      <div class="stat"><span data-en="GPU temp">Ekran kartı ısısı</span><b id="gpu">–</b></div>
     </div>
     <div class="card" id="top"></div>
   </div>
   <div class="col">
     <div class="card">
       <div class="media">
-        <button data-k="prev" aria-label="Önceki şarkı"><svg viewBox="0 0 24 24"><path d="M6 5h2.5v14H6zM20 5v14L9.5 12z"/></svg></button>
-        <button data-k="play" aria-label="Oynat veya duraklat"><svg viewBox="0 0 24 24"><path d="M3 5v14l10-7zM15 5h2.5v14H15zM19 5h2.5v14H19z"/></svg></button>
-        <button data-k="next" aria-label="Sonraki şarkı"><svg viewBox="0 0 24 24"><path d="M15.500 5H18v14h-2.500zM4 5v14l10.500-7z"/></svg></button>
+        <button data-k="prev" aria-label="Önceki şarkı" data-en-label="Previous track"><svg viewBox="0 0 24 24"><path d="M6 5h2.5v14H6zM20 5v14L9.5 12z"/></svg></button>
+        <button data-k="play" aria-label="Oynat veya duraklat" data-en-label="Play or pause"><svg viewBox="0 0 24 24"><path d="M3 5v14l10-7zM15 5h2.5v14H15zM19 5h2.5v14H19z"/></svg></button>
+        <button data-k="next" aria-label="Sonraki şarkı" data-en-label="Next track"><svg viewBox="0 0 24 24"><path d="M15.500 5H18v14h-2.500zM4 5v14l10.500-7z"/></svg></button>
       </div>
-      <div class="vol" id="volRow"><button id="mute">Sustur</button><input id="vol" type="range" min="0" max="100" aria-label="Ses düzeyi"><output id="volNum"></output></div>
+      <div class="vol" id="volRow"><button id="mute" data-en="Mute">Sustur</button><input id="vol" type="range" min="0" max="100" aria-label="Ses düzeyi" data-en-label="Volume"><output id="volNum"></output></div>
     </div>
     <div class="card"><div class="grid" id="out"></div></div>
     <div class="card"><div class="grid three" id="cuts"></div></div>
@@ -89,6 +89,14 @@ svg { width:26px; height:26px; fill:currentColor; vertical-align:middle; }
 (function () {
   function $(id) { return document.getElementById(id); }
   var fails = 0, dragging = false, volHold = 0, volTimer = 0, msgTimer = 0, seen = {}, polling = false;
+
+  // The server sets <html lang> to the language chosen on the computer.
+  var lang = document.documentElement.lang;
+  function T(tr, en) { return lang === 'en' ? en : tr; }
+  if (lang === 'en') {
+    [].forEach.call(document.querySelectorAll('[data-en]'), function (e) { e.textContent = e.getAttribute('data-en'); });
+    [].forEach.call(document.querySelectorAll('[data-en-label]'), function (e) { e.setAttribute('aria-label', e.getAttribute('data-en-label')); });
+  }
 
   // XMLHttpRequest keeps this working on old iPhones, and has a timeout.
   function call(method, url, done) {
@@ -112,19 +120,19 @@ svg { width:26px; height:26px; fill:currentColor; vertical-align:middle; }
   function act(url, failText) {
     call('POST', url, function (s) {
       if (s === 401) return showPair();
-      if (s !== 200) say(s ? failText : 'Bilgisayara ulaşılamadı');
+      if (s !== 200) say(s ? failText : T('Bilgisayara ulaşılamadı', 'Could not reach the computer'));
       poll();
     });
   }
   function showPair() { $('panel').hidden = true; $('pair').hidden = false; }
   function color(v, warn, hot) { return v >= hot ? 'var(--hot)' : v >= warn ? 'var(--warn)' : 'var(--ok)'; }
   function pct(id, v, warn, hot) {
-    $(id).textContent = '%' + v;
+    $(id).textContent = T('%' + v, v + '%');
     $(id + 'Bar').style.width = v + '%';
     $(id + 'Bar').style.background = $(id).style.color = color(v, warn, hot);
   }
   function temp(id, v) {
-    $(id).textContent = v === -2 ? '…' : v < 0 ? 'yok' : v + ' °C';
+    $(id).textContent = v === -2 ? '…' : v < 0 ? T('yok', 'n/a') : v + ' °C';
     $(id).style.color = v < 0 ? 'var(--dim)' : color(v, 85, 95);
   }
   // Rebuild a list only when it changed, so a tap is never lost to a refresh.
@@ -143,6 +151,7 @@ svg { width:26px; height:26px; fill:currentColor; vertical-align:middle; }
     return b;
   }
   function draw(d) {
+    if (d.lang !== lang) return location.reload(); // changed on the computer
     pct('cpu', d.cpu, 70, 90);
     pct('ram', d.ram, 75, 90);
     $('ramText').textContent = 'RAM ' + d.ramUsed.toFixed(1) + ' / ' + d.ramTotal.toFixed(1) + ' GB';
@@ -155,14 +164,14 @@ svg { width:26px; height:26px; fill:currentColor; vertical-align:middle; }
     }, '…');
     $('volRow').hidden = d.vol < 0;
     $('mute').className = d.mute ? 'on' : '';
-    $('mute').textContent = d.mute ? 'Sesi aç' : 'Sustur';
+    $('mute').textContent = d.mute ? T('Sesi aç', 'Unmute') : T('Sustur', 'Mute');
     if (!dragging && Date.now() > volHold && d.vol >= 0) { $('vol').value = d.vol; $('volNum').textContent = d.vol; }
     list('out', d.out, function (o) {
-      return button(o.name, o.on, function () { act('/api/out?v=' + o.id, 'Ses çıkışı değiştirilemedi'); });
-    }, 'Ses çıkışı bulunamadı');
+      return button(o.name, o.on, function () { act('/api/out?v=' + o.id, T('Ses çıkışı değiştirilemedi', 'Could not change the audio output')); });
+    }, T('Ses çıkışı bulunamadı', 'No audio output found'));
     list('cuts', d.cuts, function (c) {
-      return button(c, false, function () { say(c + ' açılıyor'); act('/api/open?v=' + encodeURIComponent(c), c + ' açılamadı'); });
-    }, 'Kısayol yok. Bilgisayardaki kutuya sağ tıklayıp ekleyebilirsin.');
+      return button(c, false, function () { say(T(c + ' açılıyor', 'Opening ' + c)); act('/api/open?v=' + encodeURIComponent(c), T(c + ' açılamadı', 'Could not open ' + c)); });
+    }, T('Kısayol yok. Bilgisayardaki kutuya sağ tıklayıp ekleyebilirsin.', 'No shortcuts. Right-click the box on your computer to add some.'));
   }
   function poll() {
     if (polling) return;
@@ -170,7 +179,7 @@ svg { width:26px; height:26px; fill:currentColor; vertical-align:middle; }
     call('GET', '/api/state', function (s, d) {
       polling = false;
       if (s === 401) { fails = 0; return showPair(); }
-      if (s !== 200) { if (++fails >= 2) { say('Bilgisayara ulaşılamıyor, yeniden deneniyor…', true); $('panel').style.opacity = .4; } return; }
+      if (s !== 200) { if (++fails >= 2) { say(T('Bilgisayara ulaşılamıyor, yeniden deneniyor…', 'Cannot reach the computer, retrying…'), true); $('panel').style.opacity = .4; } return; }
       if (fails) { say(''); $('panel').style.opacity = 1; }
       fails = 0;
       $('pair').hidden = true; $('panel').hidden = false;
@@ -180,28 +189,28 @@ svg { width:26px; height:26px; fill:currentColor; vertical-align:middle; }
   function setVol() {
     volHold = Date.now() + 2500;
     if (volTimer) return;
-    volTimer = setTimeout(function () { volTimer = 0; call('POST', '/api/vol?v=' + $('vol').value, function (s) { if (s !== 200) say('Ses ayarlanamadı'); }); }, 120);
+    volTimer = setTimeout(function () { volTimer = 0; call('POST', '/api/vol?v=' + $('vol').value, function (s) { if (s !== 200) say(T('Ses ayarlanamadı', 'Could not set the volume')); }); }, 120);
   }
   $('vol').oninput = function () { dragging = true; $('volNum').textContent = this.value; setVol(); };
   $('vol').onchange = function () { dragging = false; setVol(); };
-  $('mute').onclick = function () { act('/api/mute', 'Ses kapatılamadı'); };
+  $('mute').onclick = function () { act('/api/mute', T('Ses kapatılamadı', 'Could not mute')); };
   [].forEach.call(document.querySelectorAll('[data-k]'), function (b) {
-    b.onclick = function () { act('/api/media?v=' + b.getAttribute('data-k'), 'Komut gönderilemedi'); };
+    b.onclick = function () { act('/api/media?v=' + b.getAttribute('data-k'), T('Komut gönderilemedi', 'Could not send the command')); };
   });
   $('pair').onsubmit = function (e) {
     e.preventDefault();
     var c = $('code').value.replace(/\D/g, '');
-    if (c.length !== 6) { $('pairErr').textContent = 'Kod 6 haneli olmalı.'; return; }
+    if (c.length !== 6) { $('pairErr').textContent = T('Kod 6 haneli olmalı.', 'The code has 6 digits.'); return; }
     call('POST', '/api/pair?v=' + c, function (s, d) {
-      $('pairErr').textContent = s === 200 ? '' : !s ? 'Bilgisayara ulaşılamadı.' : d.error === 'wrong' ? 'Kod yanlış, yeniden dene.'
-        : 'Kod artık geçerli değil. Bilgisayarda Telefonu bağla\'yı yeniden aç.';
+      $('pairErr').textContent = s === 200 ? '' : !s ? T('Bilgisayara ulaşılamadı.', 'Could not reach the computer.') : d.error === 'wrong' ? T('Kod yanlış, yeniden dene.', 'Wrong code, try again.')
+        : T('Kod artık geçerli değil. Bilgisayarda Telefonu bağla\'yı yeniden aç.', 'The code is no longer valid. Open Connect phone on the computer again.');
       if (s === 200) { $('code').value = ''; document.activeElement.blur(); poll(); }
     });
   };
   function tick() {
     var n = new Date();
     $('clock').textContent = ('0' + n.getHours()).slice(-2) + ':' + ('0' + n.getMinutes()).slice(-2);
-    $('date').textContent = n.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
+    $('date').textContent = n.toLocaleDateString(T('tr-TR', 'en-GB'), { weekday: 'long', day: 'numeric', month: 'long' });
   }
   tick(); setInterval(tick, 1000);
   poll(); setInterval(function () { if (!document.hidden && $('pair').hidden) poll(); }, 2000);

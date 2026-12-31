@@ -195,7 +195,7 @@ static void updateTop(void) {
 
 static void tempRow(Row *r, const WCHAR *label, LONG c) {
     wcscpy(r->label, label);
-    if (c < 0) { wcscpy(r->value, c == TEMP_PENDING ? L"..." : L"yok"); r->color = COL_DIM; }
+    if (c < 0) { wcscpy(r->value, c == TEMP_PENDING ? L"..." : T(L"yok", L"n/a")); r->color = COL_DIM; }
     else { swprintf(r->value, 40, L"%ld \u00B0C", c); r->color = level(c, 85, 95); }
 }
 
@@ -203,17 +203,17 @@ static void update(HWND w) {
     MEMORYSTATUSEX m = { .dwLength = sizeof m };
     GlobalMemoryStatusEx(&m);
     wcscpy(rows[0].label, L"RAM");
-    swprintf(rows[0].value, 40, L"%.1f / %.1f GB  %%%lu", (m.ullTotalPhys - m.ullAvailPhys) / 1073741824.0,
+    swprintf(rows[0].value, 40, T(L"%.1f / %.1f GB  %%%lu", L"%.1f / %.1f GB  %lu%%"), (m.ullTotalPhys - m.ullAvailPhys) / 1073741824.0,
              m.ullTotalPhys / 1073741824.0, m.dwMemoryLoad);
     rows[0].color = level(m.dwMemoryLoad, 75, 90);
 
     double cpu = cpuLoad();
-    wcscpy(rows[1].label, L"\u0130\u015Flemci");
-    swprintf(rows[1].value, 40, L"%%%.0f", cpu);
+    wcscpy(rows[1].label, T(L"İşlemci", L"CPU"));
+    swprintf(rows[1].value, 40, T(L"%%%.0f", L"%.0f%%"), cpu);
     rows[1].color = level(cpu, 70, 90);
 
-    tempRow(&rows[2], L"Sistem \u0131s\u0131s\u0131", boardC);
-    tempRow(&rows[3], L"Ekran kart\u0131 \u0131s\u0131s\u0131", gpuC);
+    tempRow(&rows[2], T(L"Sistem ısısı", L"System temperature"), boardC);
+    tempRow(&rows[3], T(L"Ekran kartı ısısı", L"GPU temperature"), gpuC);
 
     EnterCriticalSection(&lock);
     stats.ramUsed = (m.ullTotalPhys - m.ullAvailPhys) / 1073741824.0;
@@ -274,6 +274,69 @@ static void paint(HWND w) {
     EndPaint(w, &ps);
 }
 
+// ---------- language ----------
+static BOOL loadLanguage(void) { // FALSE until the user has chosen; then the Windows language is the guess
+    WCHAR v[8];
+    DWORD n = sizeof v;
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\MasaPaneli", L"Language", RRF_RT_REG_SZ, NULL, v, &n) == ERROR_SUCCESS
+        && (!wcscmp(v, L"tr") || !wcscmp(v, L"en"))) {
+        english = v[0] == L'e';
+        return TRUE;
+    }
+    english = PRIMARYLANGID(GetUserDefaultUILanguage()) != LANG_TURKISH;
+    return FALSE;
+}
+
+static int languageChoice; // 0 none, 1 Turkish, 2 English
+
+static LRESULT CALLBACK languageProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_COMMAND && (LOWORD(wp) == 101 || LOWORD(wp) == 102)) { languageChoice = LOWORD(wp) - 100; DestroyWindow(w); return 0; }
+    if (msg == WM_COMMAND && LOWORD(wp) == IDCANCEL) { DestroyWindow(w); return 0; } // Esc
+    return DefWindowProcW(w, msg, wp, lp);
+}
+
+// Returns FALSE if the window was closed without a choice.
+static BOOL chooseLanguage(HWND owner) {
+    HINSTANCE inst = GetModuleHandleW(NULL);
+    WNDCLASSW wc = { .lpfnWndProc = languageProc, .hInstance = inst, .hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW),
+                     .hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1), .lpszClassName = L"MasaPaneliLanguage" };
+    RegisterClassW(&wc); // fails harmlessly the second time
+    if (FindWindowW(wc.lpszClassName, NULL)) return FALSE;
+    RECT r = { 0, 0, px(300), px(118) };
+    DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
+    AdjustWindowRect(&r, style, FALSE);
+    int cx = r.right - r.left, cy = r.bottom - r.top;
+    HWND w = CreateWindowExW(WS_EX_TOPMOST | WS_EX_APPWINDOW, wc.lpszClassName, L"Masa Paneli", style,
+                             (GetSystemMetrics(SM_CXSCREEN) - cx) / 2, (GetSystemMetrics(SM_CYSCREEN) - cy) / 2, cx, cy,
+                             NULL, NULL, inst, NULL);
+    if (!w) return FALSE;
+    HWND text = CreateWindowW(L"STATIC", L"Dil seçin / Choose a language", WS_CHILD | WS_VISIBLE | SS_CENTER,
+                              px(10), px(20), px(280), px(22), w, NULL, inst, NULL);
+    HWND tr = CreateWindowW(L"BUTTON", L"Türkçe", WS_CHILD | WS_VISIBLE | WS_TABSTOP | (english ? 0 : BS_DEFPUSHBUTTON),
+                            px(20), px(60), px(125), px(36), w, (HMENU)101, inst, NULL);
+    HWND en = CreateWindowW(L"BUTTON", L"English", WS_CHILD | WS_VISIBLE | WS_TABSTOP | (english ? BS_DEFPUSHBUTTON : 0),
+                            px(155), px(60), px(125), px(36), w, (HMENU)102, inst, NULL);
+    SendMessageW(text, WM_SETFONT, (WPARAM)font, 0);
+    SendMessageW(tr, WM_SETFONT, (WPARAM)font, 0);
+    SendMessageW(en, WM_SETFONT, (WPARAM)font, 0);
+    if (owner) EnableWindow(owner, FALSE);
+    languageChoice = 0;
+    ShowWindow(w, SW_SHOWNORMAL);
+    SetForegroundWindow(w);
+    SetFocus(english ? en : tr);
+    MSG m;
+    while (IsWindow(w)) {
+        int got = GetMessageW(&m, NULL, 0, 0);
+        if (got <= 0) { if (!got) PostQuitMessage((int)m.wParam); break; }
+        if (!IsDialogMessageW(w, &m)) { TranslateMessage(&m); DispatchMessageW(&m); }
+    }
+    if (owner) EnableWindow(owner, TRUE);
+    if (!languageChoice) return FALSE;
+    english = languageChoice == 2;
+    RegSetKeyValueW(HKEY_CURRENT_USER, L"Software\\MasaPaneli", L"Language", REG_SZ, T(L"tr", L"en"), 3 * sizeof(WCHAR));
+    return TRUE;
+}
+
 static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_TIMER: update(w); return 0;
@@ -287,25 +350,28 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         POINT p;
         HMENU menu = CreatePopupMenu();
         BOOL on = autostartOn();
-        AppendMenuW(menu, MF_STRING, 3, L"Telefonu bağla");
-        AppendMenuW(menu, MF_STRING, 4, L"Kısayolları düzenle");
-        AppendMenuW(menu, MF_STRING, 5, L"Bağlı telefonları çıkar");
+        AppendMenuW(menu, MF_STRING, 3, T(L"Telefonu bağla", L"Connect phone"));
+        AppendMenuW(menu, MF_STRING, 4, T(L"Kısayolları düzenle", L"Edit shortcuts"));
+        AppendMenuW(menu, MF_STRING, 5, T(L"Bağlı telefonları çıkar", L"Remove connected phones"));
+        AppendMenuW(menu, MF_STRING, 6, L"Dil / Language");
         AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-        AppendMenuW(menu, MF_STRING | (on ? MF_CHECKED : 0), 2, L"Windows ile ba\u015Flat");
-        AppendMenuW(menu, MF_STRING, 1, L"Kapat");
+        AppendMenuW(menu, MF_STRING | (on ? MF_CHECKED : 0), 2, T(L"Windows ile başlat", L"Start with Windows"));
+        AppendMenuW(menu, MF_STRING, 1, T(L"Kapat", L"Quit"));
         GetCursorPos(&p);
         SetForegroundWindow(w);
         int choice = TrackPopupMenu(menu, TPM_RETURNCMD, p.x, p.y, 0, w, NULL);
         DestroyMenu(menu);
         if (choice == 2 && !setAutostart(!on))
-            MessageBoxW(w, L"Ayar kaydedilemedi.", L"Masa Paneli", MB_ICONWARNING);
+            MessageBoxW(w, T(L"Ayar kaydedilemedi.", L"The setting could not be saved."), L"Masa Paneli", MB_ICONWARNING);
         if (choice == 3) showPairing(w);
         if (choice == 4) {
             WCHAR path[MAX_PATH];
             if (cutsPath(path)) ShellExecuteW(w, NULL, L"notepad.exe", path, NULL, SW_SHOWNORMAL);
         }
         if (choice == 5 && newToken())
-            MessageBoxW(w, L"Bağlı telefonlar çıkarıldı. Yeniden bağlamak için Telefonu bağla'yı seç.", L"Masa Paneli", MB_ICONINFORMATION);
+            MessageBoxW(w, T(L"Bağlı telefonlar çıkarıldı. Yeniden bağlamak için Telefonu bağla'yı seç.",
+                             L"Connected phones were removed. Choose Connect phone to pair again."), L"Masa Paneli", MB_ICONINFORMATION);
+        if (choice == 6 && chooseLanguage(w)) update(w);
         if (choice == 1) DestroyWindow(w);
         return 0;
     }
@@ -316,9 +382,11 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     (void)prev; (void)cmd; (void)show;
+    BOOL languageKnown = loadLanguage();
     CreateMutexW(NULL, FALSE, L"MasaPaneliSingleInstance");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
-        MessageBoxW(NULL, L"Masa Paneli zaten \u00E7al\u0131\u015F\u0131yor. Ana ekran\u0131n sa\u011F alt k\u00F6\u015Fesine bak.",
+        MessageBoxW(NULL, T(L"Masa Paneli zaten çalışıyor. Ana ekranın sağ alt köşesine bak.",
+                         L"Masa Paneli is already running. Look at the bottom right of the main screen."),
                     L"Masa Paneli", MB_ICONINFORMATION | MB_SETFOREGROUND);
         return 0;
     }
@@ -332,6 +400,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     dpi = GetDeviceCaps(screen, LOGPIXELSY);
     ReleaseDC(NULL, screen);
     font = CreateFontW(-px(13), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    if (!languageKnown && !chooseLanguage(NULL)) return 0; // asked before anything else opens
 
     WNDCLASSW wc = { .lpfnWndProc = proc, .hInstance = inst, .hCursor = LoadCursorW(NULL, (LPCWSTR)IDC_ARROW),
                      .lpszClassName = CLASS_NAME };
@@ -343,7 +412,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
                              L"Masa Paneli", WS_POPUP, area.right - width - px(12), area.bottom - height - px(12),
                              width, height, NULL, NULL, inst, NULL);
     if (!w) {
-        MessageBoxW(NULL, L"Pencere a\u00E7\u0131lamad\u0131.", L"Masa Paneli", MB_ICONERROR);
+        MessageBoxW(NULL, T(L"Pencere açılamadı.", L"The window could not be opened."), L"Masa Paneli", MB_ICONERROR);
         return 1;
     }
     SetLayeredWindowAttributes(w, 0, 235, LWA_ALPHA);

@@ -1,8 +1,8 @@
 # Masa Paneli
 
-Eski telefonunu Windows bilgisayarın için masa paneline çevirir. Telefona uygulama kurulmaz, panel tarayıcıda açılır.
+**Türkçe** · [English](README.en.md)
 
-*Turns an old phone into a desk panel for a Windows PC: stats, media keys, volume, audio output switching and shortcuts. One small C program, no install, no cloud. The interface is in Turkish.*
+Eski telefonunu Windows bilgisayarın için masa paneline çevirir. Telefona uygulama kurulmaz, panel tarayıcıda açılır.
 
 ## Özellikler
 
@@ -12,6 +12,7 @@ Eski telefonunu Windows bilgisayarın için masa paneline çevirir. Telefona uyg
 - Ses düzeyi, sessize alma, kulaklık ve hoparlör arasında geçiş
 - Program, klasör ve site kısayolları
 - Bilgisayar ekranında küçük bir istatistik kutusu
+- Türkçe ve İngilizce arayüz (v0.2.0 ve sonrası)
 
 ## Durum
 
@@ -33,11 +34,11 @@ mingw-w64 gerekir (Ubuntu/Debian: `sudo apt install gcc-mingw-w64-x86-64`).
 
 ## Kullanım
 
-1. `MasaPaneli.exe` dosyasını Windows 10/11 (x64) bilgisayarda aç. Güvenlik duvarı sorarsa **Özel ağlar** için izin ver.
+1. `MasaPaneli.exe` dosyasını Windows 10/11 (x64) bilgisayarda aç ve dil seç. Güvenlik duvarı sorarsa **Özel ağlar** için izin ver.
 2. Açılan penceredeki adresi, aynı Wi-Fi ağındaki telefonun tarayıcısında aç.
 3. Penceredeki 6 haneli kodu gir. Kod yalnızca pencere açıkken geçerlidir.
 
-Bilgisayardaki kutuya sağ tıklayınca telefon bağlama, kısayolları düzenleme, bağlı telefonları çıkarma ve Windows ile başlatma seçenekleri çıkar. Kısayollar `%LOCALAPPDATA%\MasaPaneli\kisayollar.txt` dosyasındadır.
+Bilgisayardaki kutuya sağ tıklayınca telefon bağlama, kısayolları düzenleme, bağlı telefonları çıkarma, dil değiştirme ve Windows ile başlatma seçenekleri çıkar. Kısayollar `%LOCALAPPDATA%\MasaPaneli\kisayollar.txt` dosyasındadır.
 
 ## Güvenlik
 

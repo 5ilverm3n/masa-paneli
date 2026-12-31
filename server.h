@@ -3,6 +3,9 @@
 #define MAX_CUTS 24
 #define MAX_DEVS 12
 
+static volatile LONG english; // interface language: 0 Turkish, 1 English
+#define T(tr, en) (english ? (en) : (tr))
+
 extern const char pageStart[] __asm__("pageStart"), pageEnd[] __asm__("pageEnd");
 __asm__(".section .rdata\n.globl pageStart\npageStart:\n.incbin \"page.html\"\n.globl pageEnd\npageEnd:\n.byte 0\n.text\n");
 
@@ -70,6 +73,8 @@ static BOOL sameText(const char *a, const char *b, size_t n) {
 }
 
 // ---------- shortcuts ----------
+#define DEFAULT_CUTS "Chrome = chrome.exe\r\nVS Code = vscode://\r\nSpotify = spotify:\r\n"
+
 static BOOL cutsPath(WCHAR *out) {
     WCHAR dir[MAX_PATH];
     DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", dir, MAX_PATH);
@@ -81,15 +86,20 @@ static BOOL cutsPath(WCHAR *out) {
     if (GetFileAttributesW(out) == INVALID_FILE_ATTRIBUTES) {
         FILE *f = _wfopen(out, L"wb");
         if (!f) return FALSE;
-        fputs("\xEF\xBB\xBF# Her satır bir kısayol:  Ad = açılacak şey\r\n"
+        fputs(T("\xEF\xBB\xBF# Her satır bir kısayol:  Ad = açılacak şey\r\n"
               "# Program, klasör ya da site olabilir. Kaydedince telefonda kendiliğinden güncellenir.\r\n"
               "# Örnekler (başındaki # işaretini silince çalışır):\r\n"
               "# İndirilenler = %USERPROFILE%\\Downloads\r\n"
               "# YouTube = https://www.youtube.com\r\n"
               "# Hesap Makinesi = calc.exe\r\n\r\n"
-              "Chrome = chrome.exe\r\n"
-              "VS Code = vscode://\r\n"
-              "Spotify = spotify:\r\n", f);
+              DEFAULT_CUTS,
+              "\xEF\xBB\xBF# One shortcut per line:  Name = what to open\r\n"
+              "# It can be a program, a folder or a web site. The phone updates by itself after you save.\r\n"
+              "# Examples (remove the # at the start to use them):\r\n"
+              "# Downloads = %USERPROFILE%\\Downloads\r\n"
+              "# YouTube = https://www.youtube.com\r\n"
+              "# Calculator = calc.exe\r\n\r\n"
+              DEFAULT_CUTS), f);
         fclose(f);
     }
     return TRUE;
@@ -238,7 +248,7 @@ static BOOL outputs(Buf *b, unsigned want) {
                     IPropertyStore_Release(ps);
                 }
                 add(b, "%s{\"id\":%u,\"on\":%s,\"name\":", shown++ ? "," : "", h, defId && !wcscmp(id, defId) ? "true" : "false");
-                addStr(b, pv.vt == VT_LPWSTR && pv.pwszVal ? pv.pwszVal : L"Ses aygıtı");
+                addStr(b, pv.vt == VT_LPWSTR && pv.pwszVal ? pv.pwszVal : T(L"Ses aygıtı", L"Audio device"));
                 add(b, "}");
                 PropVariantClear(&pv);
             } else if (h == want) {
@@ -357,8 +367,8 @@ static void sendState(SOCKET s) {
         st = stats;
         LeaveCriticalSection(&lock);
         if (!volume(-1, FALSE, &level, &mute)) level = -1;
-        add(&b, "{\"ram\":%d,\"ramUsed\":%.1f,\"ramTotal\":%.1f,\"cpu\":%d,\"sys\":%ld,\"gpu\":%ld,\"vol\":%d,\"mute\":%s,\"top\":[",
-            st.ram, st.ramUsed, st.ramTotal, st.cpu, boardC, gpuC, level, mute ? "true" : "false");
+        add(&b, "{\"lang\":\"%s\",\"ram\":%d,\"ramUsed\":%.1f,\"ramTotal\":%.1f,\"cpu\":%d,\"sys\":%ld,\"gpu\":%ld,\"vol\":%d,\"mute\":%s,\"top\":[",
+            T("tr", "en"), st.ram, st.ramUsed, st.ramTotal, st.cpu, boardC, gpuC, level, mute ? "true" : "false");
         for (int i = 0, k = 0; i < TOP; i++) {
             if (!st.name[i][0]) continue;
             add(&b, "%s{\"mb\":%.0f,\"name\":", k++ ? "," : "", st.mb[i]);
@@ -376,6 +386,19 @@ static void sendState(SOCKET s) {
     free(b.p); free(cuts);
 }
 
+// The page carries both languages and picks one from <html lang>.
+static void sendPage(SOCKET s) {
+    size_t n = pageEnd - pageStart;
+    char *page = malloc(n + 1);
+    if (!page) return;
+    memcpy(page, pageStart, n);
+    page[n] = 0;
+    char *lang = strstr(page, "<html lang=\"tr\"");
+    if (lang && english) memcpy(lang + 12, "en", 2);
+    reply(s, "200 OK", "text/html", "", page, n);
+    free(page);
+}
+
 static void handle(SOCKET s, char *req) {
     char method[8], url[1024], arg[512] = "";
     if (sscanf(req, "%7s %1023s", method, url) != 2) return;
@@ -386,7 +409,7 @@ static void handle(SOCKET s, char *req) {
         if (eq) urlDecode(eq + 1, arg, sizeof arg);
     }
     BOOL get = !strcmp(method, "GET"), post = !strcmp(method, "POST");
-    if (get && !strcmp(url, "/")) { reply(s, "200 OK", "text/html", "", pageStart, pageEnd - pageStart); return; }
+    if (get && !strcmp(url, "/")) { sendPage(s); return; }
     // Other web sites cannot send this header, so they cannot press buttons for the user.
     if (post && !header(req, "X-Panel")) { replyJson(s, "403 Forbidden", "", "{}"); return; }
     if (post && !strcmp(url, "/api/pair")) { pair(s, arg); return; }
@@ -494,15 +517,18 @@ static void addresses(WCHAR *out, size_t cap) {
             if (wcslen(out) + wcslen(line) + 1 < cap) wcscat(out, line);
         }
     free(all);
-    if (!out[0]) wcscpy(out, L"(Ağ bağlantısı bulunamadı. Wi-Fi'ya bağlanıp yeniden dene.)\n");
+    if (!out[0]) wcscpy(out, T(L"(Ağ bağlantısı bulunamadı. Wi-Fi'ya bağlanıp yeniden dene.)\n",
+                               L"(No network connection found. Connect to Wi-Fi and try again.)\n"));
 }
 
 static void showPairing(HWND w) {
     WCHAR addr[600], text[1200];
     unsigned r;
     if (!serverOk) {
-        MessageBoxW(w, L"Telefon bağlantısı başlatılamadı: 8777 numaralı bağlantı noktası kullanımda olabilir.\n"
-                       L"Bilgisayarı yeniden başlatıp tekrar dene.", L"Masa Paneli", MB_ICONWARNING);
+        MessageBoxW(w, T(L"Telefon bağlantısı başlatılamadı: 8777 numaralı bağlantı noktası kullanımda olabilir.\n"
+                         L"Bilgisayarı yeniden başlatıp tekrar dene.",
+                         L"The phone connection could not start: port 8777 may be in use.\n"
+                         L"Restart the computer and try again."), L"Masa Paneli", MB_ICONWARNING);
         return;
     }
     if (!randomBytes(&r, sizeof r)) return;
@@ -514,10 +540,12 @@ static void showPairing(HWND w) {
     LeaveCriticalSection(&lock);
     addresses(addr, 600);
     swprintf(text, 1200,
-             L"1. iPhone aynı Wi-Fi ağında olsun.\n2. Safari'de şu adresi aç:\n\n%ls\n3. Bu kodu gir:   %.3hs %.3hs\n\n"
+             T(L"1. Telefon aynı Wi-Fi ağında olsun.\n2. Telefonun tarayıcısında şu adresi aç:\n\n%ls\n3. Bu kodu gir:   %.3hs %.3hs\n\n"
              L"Telefon bağlanana kadar bu pencereyi kapatma. Kod yalnızca pencere açıkken geçerlidir.",
+               L"1. Put the phone on the same Wi-Fi network.\n2. Open this address in the phone's browser:\n\n%ls\n3. Enter this code:   %.3hs %.3hs\n\n"
+               L"Keep this window open until the phone is connected. The code only works while it is open."),
              addr, code, code + 3);
-    MessageBoxW(w, text, L"Telefonu bağla", MB_ICONINFORMATION | MB_SETFOREGROUND);
+    MessageBoxW(w, text, T(L"Telefonu bağla", L"Connect phone"), MB_ICONINFORMATION | MB_SETFOREGROUND);
     EnterCriticalSection(&lock);
     pairCode[0] = 0;
     LeaveCriticalSection(&lock);
