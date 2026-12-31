@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Masa Paneli</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Masa Paneli">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+:root { --bg:#101114; --card:#1b1d22; --key:#2a2d34; --text:#f2f2f4; --dim:#9a9ca6; --ok:#78dc96; --warn:#ffbe50; --hot:#ff6b6b; }
+* { box-sizing:border-box; margin:0; -webkit-tap-highlight-color:transparent; }
+html, body { height:100%; }
+body { background:var(--bg); color:var(--text); font:15px -apple-system, "Segoe UI", sans-serif; -webkit-user-select:none; user-select:none;
+  padding:max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+button { font:inherit; color:inherit; background:var(--key); border:0; border-radius:12px; min-height:44px; padding:0 12px; touch-action:manipulation; }
+button:active { background:#444955; }
+[hidden] { display:none !important; }
+#panel { display:grid; grid-template-columns:1fr 1fr; grid-gap:10px; min-height:100%; }
+.col { display:grid; grid-gap:10px; align-content:space-between; min-width:0; }
+.card { background:var(--card); border-radius:16px; padding:12px; min-width:0; }
+.head { display:flex; justify-content:space-between; align-items:baseline; padding:0 4px; }
+#clock { font-size:40px; font-weight:600; line-height:1; font-variant-numeric:tabular-nums; }
+#date { color:var(--dim); }
+.stats { display:grid; grid-template-columns:1fr 1fr; grid-gap:12px 18px; }
+.stat span { color:var(--dim); font-size:13px; }
+.stat b { display:block; font-size:25px; font-variant-numeric:tabular-nums; }
+.bar { height:5px; border-radius:3px; background:var(--key); overflow:hidden; margin-top:4px; }
+.bar i { display:block; height:100%; width:0; background:var(--ok); }
+.row { display:flex; justify-content:space-between; line-height:1.6; }
+.row span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-right:10px; }
+.row span:last-child { color:var(--dim); white-space:nowrap; }
+.media { display:grid; grid-template-columns:1fr 1.4fr 1fr; grid-gap:8px; }
+.media button { height:52px; }
+svg { width:26px; height:26px; fill:currentColor; vertical-align:middle; }
+.vol { display:flex; align-items:center; margin-top:10px; }
+.vol button { flex:none; width:72px; padding:0; font-size:14px; }
+.vol button.on { background:var(--hot); color:#000; }
+.vol input { flex:1; min-width:0; margin:0 12px; height:44px; accent-color:var(--ok); }
+.vol output { width:32px; text-align:right; font-variant-numeric:tabular-nums; }
+.grid { display:grid; grid-template-columns:1fr 1fr; grid-gap:8px; }
+.grid.three { grid-template-columns:repeat(3, 1fr); }
+.grid button { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; }
+.grid button.on { background:var(--ok); color:#0c1a10; font-weight:600; }
+.note { color:var(--dim); font-size:14px; }
+#msg { position:fixed; left:50%; bottom:14px; transform:translateX(-50%); background:#f2f2f4; color:#111; border-radius:12px; padding:10px 16px; max-width:90%; }
+#pair { max-width:360px; margin:0 auto; padding-top:8vh; text-align:center; }
+#pair h1 { font-size:24px; margin-bottom:8px; }
+#pair input { width:100%; font-size:30px; text-align:center; letter-spacing:6px; padding:10px; margin:16px 0 10px; border-radius:12px; border:1px solid #555; background:var(--card); color:inherit; }
+#pair button { width:100%; background:var(--ok); color:#0c1a10; font-weight:600; }
+#pairErr { color:var(--hot); margin-top:12px; min-height:20px; }
+@media (orientation:portrait) { #panel { grid-template-columns:1fr; } .col { align-content:start; } }
+</style>
+</head>
+<body>
+<form id="pair" hidden>
+  <h1>Bilgisayarına bağlan</h1>
+  <p class="note">Bilgisayardaki kutuya sağ tıkla, <b>Telefonu bağla</b>'yı seç ve çıkan 6 haneli kodu yaz.</p>
+  <input id="code" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-label="6 haneli kod">
+  <button>Bağlan</button>
+  <p id="pairErr" role="alert"></p>
+</form>
+<main id="panel" hidden>
+  <div class="col">
+    <div class="head"><div id="clock"></div><div id="date"></div></div>
+    <div class="card stats">
+      <div class="stat"><span>İşlemci</span><b id="cpu">–</b><div class="bar"><i id="cpuBar"></i></div></div>
+      <div class="stat"><span id="ramText">RAM</span><b id="ram">–</b><div class="bar"><i id="ramBar"></i></div></div>
+      <div class="stat"><span>Sistem ısısı</span><b id="sys">–</b></div>
+      <div class="stat"><span>Ekran kartı ısısı</span><b id="gpu">–</b></div>
+    </div>
+    <div class="card" id="top"></div>
+  </div>
+  <div class="col">
+    <div class="card">
+      <div class="media">
+        <button data-k="prev" aria-label="Önceki şarkı"><svg viewBox="0 0 24 24"><path d="M6 5h2.5v14H6zM20 5v14L9.5 12z"/></svg></button>
+        <button data-k="play" aria-label="Oynat veya duraklat"><svg viewBox="0 0 24 24"><path d="M3 5v14l10-7zM15 5h2.5v14H15zM19 5h2.5v14H19z"/></svg></button>
+        <button data-k="next" aria-label="Sonraki şarkı"><svg viewBox="0 0 24 24"><path d="M15.500 5H18v14h-2.500zM4 5v14l10.500-7z"/></svg></button>
+      </div>
+      <div class="vol" id="volRow"><button id="mute">Sustur</button><input id="vol" type="range" min="0" max="100" aria-label="Ses düzeyi"><output id="volNum"></output></div>
+    </div>
+    <div class="card"><div class="grid" id="out"></div></div>
+    <div class="card"><div class="grid three" id="cuts"></div></div>
+  </div>
+</main>
+<div id="msg" role="status" hidden></div>
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  var fails = 0, dragging = false, volHold = 0, volTimer = 0, msgTimer = 0, seen = {}, polling = false;
+
+  // XMLHttpRequest keeps this working on old iPhones, and has a timeout.
+  function call(method, url, done) {
+    var x = new XMLHttpRequest();
+    x.open(method, url);
+    x.timeout = 6000;
+    x.setRequestHeader('X-Panel', '1');
+    x.onloadend = function () {
+      var d = null;
+      try { d = JSON.parse(x.responseText); } catch (e) {}
+      done(x.status, d || {});
+    };
+    x.send();
+  }
+  function say(text, stay) {
+    clearTimeout(msgTimer);
+    $('msg').textContent = text;
+    $('msg').hidden = !text;
+    if (text && !stay) msgTimer = setTimeout(function () { $('msg').hidden = true; }, 3000);
+  }
+  function act(url, failText) {
+    call('POST', url, function (s) {
+      if (s === 401) return showPair();
+      if (s !== 200) say(s ? failText : 'Bilgisayara ulaşılamadı');
+      poll();
+    });
+  }
+  function showPair() { $('panel').hidden = true; $('pair').hidden = false; }
+  function color(v, warn, hot) { return v >= hot ? 'var(--hot)' : v >= warn ? 'var(--warn)' : 'var(--ok)'; }
+  function pct(id, v, warn, hot) {
+    $(id).textContent = '%' + v;
+    $(id + 'Bar').style.width = v + '%';
+    $(id + 'Bar').style.background = $(id).style.color = color(v, warn, hot);
+  }
+  function temp(id, v) {
+    $(id).textContent = v === -2 ? '…' : v < 0 ? 'yok' : v + ' °C';
+    $(id).style.color = v < 0 ? 'var(--dim)' : color(v, 85, 95);
+  }
+  // Rebuild a list only when it changed, so a tap is never lost to a refresh.
+  function list(id, data, make, empty) {
+    var key = JSON.stringify(data), box = $(id);
+    if (seen[id] === key) return;
+    seen[id] = key;
+    box.textContent = '';
+    data.forEach(function (d) { box.appendChild(make(d)); });
+    if (!data.length) { var p = document.createElement('p'); p.className = 'note'; p.textContent = empty; box.appendChild(p); }
+  }
+  function button(text, on, tap) {
+    var b = document.createElement('button');
+    b.textContent = text; b.onclick = tap;
+    if (on) b.className = 'on';
+    return b;
+  }
+  function draw(d) {
+    pct('cpu', d.cpu, 70, 90);
+    pct('ram', d.ram, 75, 90);
+    $('ramText').textContent = 'RAM ' + d.ramUsed.toFixed(1) + ' / ' + d.ramTotal.toFixed(1) + ' GB';
+    temp('sys', d.sys); temp('gpu', d.gpu);
+    list('top', d.top, function (t) {
+      var r = document.createElement('div'), a = document.createElement('span'), b = document.createElement('span');
+      r.className = 'row'; a.textContent = t.name;
+      b.textContent = t.mb >= 1024 ? (t.mb / 1024).toFixed(1) + ' GB' : t.mb + ' MB';
+      r.appendChild(a); r.appendChild(b); return r;
+    }, '…');
+    $('volRow').hidden = d.vol < 0;
+    $('mute').className = d.mute ? 'on' : '';
+    $('mute').textContent = d.mute ? 'Sesi aç' : 'Sustur';
+    if (!dragging && Date.now() > volHold && d.vol >= 0) { $('vol').value = d.vol; $('volNum').textContent = d.vol; }
+    list('out', d.out, function (o) {
+      return button(o.name, o.on, function () { act('/api/out?v=' + o.id, 'Ses çıkışı değiştirilemedi'); });
+    }, 'Ses çıkışı bulunamadı');
+    list('cuts', d.cuts, function (c) {
+      return button(c, false, function () { say(c + ' açılıyor'); act('/api/open?v=' + encodeURIComponent(c), c + ' açılamadı'); });
+    }, 'Kısayol yok. Bilgisayardaki kutuya sağ tıklayıp ekleyebilirsin.');
+  }
+  function poll() {
+    if (polling) return;
+    polling = true;
+    call('GET', '/api/state', function (s, d) {
+      polling = false;
+      if (s === 401) { fails = 0; return showPair(); }
+      if (s !== 200) { if (++fails >= 2) { say('Bilgisayara ulaşılamıyor, yeniden deneniyor…', true); $('panel').style.opacity = .4; } return; }
+      if (fails) { say(''); $('panel').style.opacity = 1; }
+      fails = 0;
+      $('pair').hidden = true; $('panel').hidden = false;
+      draw(d);
+    });
+  }
+  function setVol() {
+    volHold = Date.now() + 2500;
+    if (volTimer) return;
+    volTimer = setTimeout(function () { volTimer = 0; call('POST', '/api/vol?v=' + $('vol').value, function (s) { if (s !== 200) say('Ses ayarlanamadı'); }); }, 120);
+  }
+  $('vol').oninput = function () { dragging = true; $('volNum').textContent = this.value; setVol(); };
+  $('vol').onchange = function () { dragging = false; setVol(); };
+  $('mute').onclick = function () { act('/api/mute', 'Ses kapatılamadı'); };
+  [].forEach.call(document.querySelectorAll('[data-k]'), function (b) {
+    b.onclick = function () { act('/api/media?v=' + b.getAttribute('data-k'), 'Komut gönderilemedi'); };
+  });
+  $('pair').onsubmit = function (e) {
+    e.preventDefault();
+    var c = $('code').value.replace(/\D/g, '');
+    if (c.length !== 6) { $('pairErr').textContent = 'Kod 6 haneli olmalı.'; return; }
+    call('POST', '/api/pair?v=' + c, function (s, d) {
+      $('pairErr').textContent = s === 200 ? '' : !s ? 'Bilgisayara ulaşılamadı.' : d.error === 'wrong' ? 'Kod yanlış, yeniden dene.'
+        : 'Kod artık geçerli değil. Bilgisayarda Telefonu bağla\'yı yeniden aç.';
+      if (s === 200) { $('code').value = ''; document.activeElement.blur(); poll(); }
+    });
+  };
+  function tick() {
+    var n = new Date();
+    $('clock').textContent = ('0' + n.getHours()).slice(-2) + ':' + ('0' + n.getMinutes()).slice(-2);
+    $('date').textContent = n.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
+  }
+  tick(); setInterval(tick, 1000);
+  poll(); setInterval(function () { if (!document.hidden && $('pair').hidden) poll(); }, 2000);
+})();
+</script>
+</body>
+</html>
